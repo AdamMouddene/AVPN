@@ -1,0 +1,7 @@
+target/
+node_modules/
+.vercel/
+public/
+dist/
+desktop/gen/
+.claude/
