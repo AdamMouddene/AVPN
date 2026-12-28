@@ -7,13 +7,13 @@ jobs:
   web:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - run: cd phone && node --test
   windows:
     runs-on: windows-latest
     defaults: { run: { working-directory: desktop, shell: pwsh } }
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - run: rustup update stable --no-self-update
       - run: cargo test --release --locked
       - run: ./build-installer.ps1
@@ -23,13 +23,13 @@ jobs:
           $exe = "$env:LOCALAPPDATA\AVPN\avpn.exe"; if (!(Test-Path $exe)) { throw 'not installed' }
           Start-Process "$env:LOCALAPPDATA\AVPN\uninstall.exe" -ArgumentList '/S' -Wait; Start-Sleep 8
           if (Test-Path $exe) { throw 'not removed' }
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         with: { name: windows, path: dist/AVPN-Setup.exe, if-no-files-found: error }
   mac:
     runs-on: macos-latest
     defaults: { run: { working-directory: desktop } }
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - run: rustup update stable --no-self-update && rustup target add aarch64-apple-darwin x86_64-apple-darwin
       - run: cargo test --release --locked
       - name: Build the installer
@@ -44,7 +44,7 @@ jobs:
           bin=/tmp/AVPN.app/Contents/MacOS/avpn
           codesign --verify --deep /tmp/AVPN.app && lipo -archs $bin
           scutil --proxy > /tmp/before
-          AVPN_OUT=/tmp/r.json $bin --selftest browser-FR; cat /tmp/r.json; echo
+          AVPN_OUT=/tmp/r.json $bin --selftest browser-FR; echo "::notice title=Mac France::$(cat /tmp/r.json)"
           grep -q '"during":"on"' /tmp/r.json
           diff /tmp/before <(scutil --proxy) && echo "settings restored"
           AVPN_UP=/tmp/up AVPN_HOLD=60 $bin --selftest browser-DE & pid=$!
@@ -56,14 +56,14 @@ jobs:
       - name: Open the window
         run: |
           open /tmp/AVPN.app; sleep 12; pgrep -x avpn; screencapture -x ../dist/mac.png || true
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         with: { name: mac, path: dist/AVPN-Mac.dmg, if-no-files-found: error }
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         with: { name: screens-mac, path: dist/mac.png }
   iphone:
     runs-on: macos-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - run: bash ios/build.sh
       - name: Run it in the simulator
         run: |
@@ -73,26 +73,41 @@ jobs:
           xcrun simctl install $id dist/sim/AVPN.app
           shot() { # name, script run in the page
             SIMCTL_CHILD_AVPN_JS="$2" xcrun simctl launch --terminate-running-process --console-pty $id app.avpn.phone > dist/$1.log 2>&1 & p=$!
-            sleep 25; xcrun simctl io $id screenshot dist/$1.png; kill $p || true; cat dist/$1.log
+            sleep 25; xcrun simctl io $id screenshot dist/$1.png; kill $p || true
+            echo "::notice title=iPhone $1::$(tr -d '\r' < dist/$1.log | tail -n 12 | tr '\n' '|')"
           }
           shot home "document.getElementById('title').textContent"
           shot list "document.getElementById('where').click();document.querySelectorAll('#seg button')[1].click();document.querySelectorAll('.loc').length"
           shot guide "document.getElementById('power').click();document.querySelectorAll('#setup .btn').length"
           shot share "document.querySelectorAll('#seg button')[1].click();document.querySelector('.loc').click();document.getElementById('power').click();setTimeout(()=>document.querySelector('a[href^=\"/api/profile\"]').click(),800);1"
           grep -q 'www.vpngate.net [0-9]\{5,\}' dist/home.log
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         with: { name: iphone, path: dist/AVPN.ipa, if-no-files-found: error }
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         if: always()
         with: { name: screens-iphone, path: dist/*.png }
+  # Pictures of the last build, kept on a branch of their own.
+  screens:
+    needs: [mac, iphone]
+    if: always() && github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions: { contents: write }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v5
+        with: { path: shots, pattern: 'screens-*', merge-multiple: true }
+      - run: |
+          cd shots && ls -la && git init -q -b screens . && git add . 
+          git -c user.name=github-actions -c user.email=41898282+github-actions[bot]@users.noreply.github.com commit -qm "Pictures of the last build"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" screens
   release:
     if: startsWith(github.ref, 'refs/tags/v')
     needs: [web, windows, mac, iphone]
     runs-on: ubuntu-latest
     permissions: { contents: write }
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v5
         with: { path: dist, pattern: '{windows,mac,iphone}', merge-multiple: true }
       - run: |
           cd dist && sha256sum AVPN* > SHA256SUMS.txt && cat SHA256SUMS.txt

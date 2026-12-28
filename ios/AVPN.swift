@@ -34,6 +34,9 @@ private func download(_ text: String) async throws -> String {
     c.requestCachePolicy = .reloadIgnoringLocalCacheData
     let s = URLSession(configuration: c, delegate: NoRedirect(), delegateQueue: nil)
     defer { s.finishTasksAndInvalidate() }
+    #if DEBUG
+    print("ask \(url.host ?? "")")
+    #endif
     let (file, res) = try await s.download(from: url)
     defer { try? FileManager.default.removeItem(at: file) }
     let size = (try FileManager.default.attributesOfItem(atPath: file.path)[.size] as? Int) ?? 0
@@ -100,7 +103,12 @@ final class Main: UIViewController, WKNavigationDelegate, WKScriptMessageHandler
         switch b["op"] {
         case "get":
             Task { @MainActor in
-                do { replyHandler(try await download(b["url"] ?? ""), nil) } catch { replyHandler(nil, error.localizedDescription) }
+                do { replyHandler(try await download(b["url"] ?? ""), nil) } catch {
+                    #if DEBUG
+                    print("failed \(b["url"] ?? "") \(error)".prefix(400))
+                    #endif
+                    replyHandler(nil, error.localizedDescription)
+                }
             }
         case "share":
             guard let name = b["name"], name.range(of: "^AVPN-[A-Z]{2}\\.ovpn$", options: .regularExpression) != nil, let text = b["text"] else { return replyHandler(nil, "bad file") }
@@ -119,6 +127,9 @@ final class Main: UIViewController, WKNavigationDelegate, WKScriptMessageHandler
 final class App: UIResponder, UIApplicationDelegate {
     var window: UIWindow?
     func application(_ a: UIApplication, didFinishLaunchingWithOptions o: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
+        #if DEBUG
+        setvbuf(stdout, nil, _IONBF, 0)
+        #endif
         window = UIWindow(frame: UIScreen.main.bounds)
         window?.rootViewController = Main()
         window?.makeKeyAndVisible()
