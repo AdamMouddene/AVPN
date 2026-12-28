@@ -27,6 +27,6 @@ Open AVPN, pick a country and press the power button. AVPN shows what to do, onc
 
 ## Good to know
 
-- **Apple makes free installs expire after 7 days.** Plug in and press Start in Sideloadly again; your settings stay. Sideloadly can also renew it by itself over Wi-Fi while your computer is on. A paid Apple developer account makes it last a year.
+- **Apple makes free installs expire after 7 days.** Plug in and press Start in Sideloadly again; your settings stay. Sideloadly can also renew it by itself while your computer is on: keep automatic refresh on when you install, let the Sideloadly Daemon start with the computer, and turn on Wi-Fi syncing for the iPhone in iTunes, Apple Devices or Finder. A paid Apple developer account makes it last a year.
 - **Why the helper apps?** Apple lets an app run a VPN itself only with that paid account.
 - To turn off a European country, tap Stop in Orbot. AVPN opens it for you.
