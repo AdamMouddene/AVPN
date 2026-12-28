@@ -26,7 +26,7 @@ jobs:
       - uses: actions/upload-artifact@v5
         with: { name: windows, path: dist/AVPN-Setup.exe, if-no-files-found: error }
   mac:
-    runs-on: macos-latest
+    runs-on: macos-15-intel # the newer Macs are often all taken; the app is built for both kinds
     defaults: { run: { working-directory: desktop } }
     steps:
       - uses: actions/checkout@v5
@@ -74,7 +74,7 @@ jobs:
           shot() { # name, script run in the page
             xcrun simctl terminate $id app.avpn.phone 2>/dev/null || true; sleep 3
             SIMCTL_CHILD_AVPN_JS="$2" xcrun simctl launch --console-pty $id app.avpn.phone > dist/$1.log 2>&1 & p=$!
-            sleep 25; alive=$(xcrun simctl spawn $id launchctl list | grep -c app.avpn.phone || true); xcrun simctl io $id screenshot dist/$1.png; kill $p || true; sleep 2
+            sleep 32; alive=$(xcrun simctl spawn $id launchctl list | grep -c app.avpn.phone || true); xcrun simctl io $id screenshot dist/$1.png; kill $p || true; sleep 2
             echo "alive: $alive" >> dist/$1.log
             echo "::notice title=iPhone $1::$(tr -d '\r' < dist/$1.log | tail -n 12 | tr '\n' '|')"
           }
@@ -82,7 +82,7 @@ jobs:
           shot home "document.getElementById('title').textContent"
           shot list "document.getElementById('where').click();document.querySelectorAll('#seg button')[1].click();document.querySelectorAll('.loc').length"
           shot guide "document.getElementById('power').click();document.querySelectorAll('#setup .btn').length"
-          shot share "document.querySelectorAll('#seg button')[1].click();document.querySelector('.loc').click();document.getElementById('power').click();setTimeout(()=>document.querySelector('a[href^=\"/api/profile\"]').click(),800);1"
+          shot share "document.querySelectorAll('#seg button')[1].click();let t=setInterval(()=>{let l=document.querySelector('.loc');if(!l)return;clearInterval(t);l.click();document.getElementById('power').click();setTimeout(()=>document.querySelector('a[href^=\"/api/profile\"]').click(),800)},500);1"
           shot home2 "document.getElementById('title').textContent"
           echo "::notice title=iPhone crashes::$(ls ~/Library/Logs/DiagnosticReports | grep -i avpn | tr '\n' ' ')none else"
           ! ls ~/Library/Logs/DiagnosticReports | grep -i avpn
