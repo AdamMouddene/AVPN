@@ -81,14 +81,24 @@ pub async fn ranked(list: &[Server], cc: &str) -> Vec<Server> {
         set.spawn(async move {
             let addr = if s.host.contains(':') { s.host.clone() } else { format!("{}:443", s.host) };
             let t = Instant::now();
-            match timeout(Duration::from_secs(4), TcpStream::connect(addr)).await {
+            match timeout(Duration::from_secs(12), TcpStream::connect(addr)).await {
                 Ok(Ok(_)) => Some((t.elapsed(), s)),
                 _ => None,
             }
         });
     }
     let mut ok = Vec::new();
-    while let Some(r) = set.join_next().await { if let Ok(Some(x)) = r { ok.push(x); } }
+    // Normally over in 4 s. Slow name lookups can delay every server at once,
+    // so while none has answered, keep waiting instead of giving up.
+    let began = Instant::now();
+    loop {
+        let left = Duration::from_secs(if ok.is_empty() { 13 } else { 4 }).saturating_sub(began.elapsed());
+        match timeout(left, set.join_next()).await {
+            Ok(Some(Ok(Some(x)))) => ok.push(x),
+            Ok(Some(_)) => {}
+            Ok(None) | Err(_) => break,
+        }
+    }
     ok.sort_by(|a, b| institutional(&b.1).cmp(&institutional(&a.1)).then(a.0.cmp(&b.0)));
     ok.into_iter().map(|x| x.1).collect()
 }
