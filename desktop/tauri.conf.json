@@ -1,0 +1,24 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "AVPN",
+  "version": "1.0.0",
+  "identifier": "app.avpn.desktop",
+  "build": { "frontendDist": "../ui" },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [{
+      "label": "main", "title": "AVPN", "width": 980, "height": 680,
+      "minWidth": 380, "minHeight": 620, "decorations": false, "center": true,
+      "backgroundColor": "#07101f"
+    }],
+    "security": {
+      "csp": "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src ipc: http://ipc.localhost; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+      "freezePrototype": true
+    }
+  },
+  "bundle": {
+    "active": true, "targets": ["nsis"], "icon": ["icons/icon.ico"],
+    "publisher": "AdamMouddene", "shortDescription": "Free VPN with several countries",
+    "windows": { "nsis": { "installMode": "currentUser", "installerIcon": "icons/icon.ico", "installerHooks": "installer.nsh" } }
+  }
+}
