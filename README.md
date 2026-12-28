@@ -56,6 +56,6 @@ AVPN says "protected" only after a request through the tunnel shows that your ad
 - iPhone: `ios/build.sh` on a Mac with Xcode
 - Tests: `cargo test --release` in `desktop/`, `node --test` in `phone/`
 
-Every push is built and tested by [GitHub Actions](.github/workflows/build.yml). The downloads above come from there.
+Every version is built and tested by [GitHub Actions](.github/workflows/build.yml). The downloads above come from there.
 
 Third-party parts and their licences: [THIRD-PARTY.md](THIRD-PARTY.md).

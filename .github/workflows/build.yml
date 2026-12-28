@@ -1,7 +1,7 @@
 name: Build
 on:
-  push: { branches: [main], tags: ['v*'] }
-  pull_request:
+  push: { tags: ['v*'] } # only new versions: GitHub often has no free Mac, which fails the run
+  workflow_dispatch:
 permissions: { contents: read }
 jobs:
   web:
@@ -72,7 +72,8 @@ jobs:
           xcrun simctl bootstatus $id -b
           xcrun simctl install $id dist/sim/AVPN.app
           shot() { # name, script run in the page
-            SIMCTL_CHILD_AVPN_JS="$2" xcrun simctl launch --terminate-running-process --console-pty $id app.avpn.phone > dist/$1.log 2>&1 & p=$!
+            xcrun simctl terminate $id app.avpn.phone 2>/dev/null || true; sleep 3
+            SIMCTL_CHILD_AVPN_JS="$2" xcrun simctl launch --console-pty $id app.avpn.phone > dist/$1.log 2>&1 & p=$!
             sleep 25; alive=$(xcrun simctl spawn $id launchctl list | grep -c app.avpn.phone || true); xcrun simctl io $id screenshot dist/$1.png; kill $p || true; sleep 2
             echo "alive: $alive" >> dist/$1.log
             echo "::notice title=iPhone $1::$(tr -d '\r' < dist/$1.log | tail -n 12 | tr '\n' '|')"
@@ -84,6 +85,7 @@ jobs:
           shot share "document.querySelectorAll('#seg button')[1].click();document.querySelector('.loc').click();document.getElementById('power').click();setTimeout(()=>document.querySelector('a[href^=\"/api/profile\"]').click(),800);1"
           shot home2 "document.getElementById('title').textContent"
           echo "::notice title=iPhone crashes::$(ls ~/Library/Logs/DiagnosticReports | grep -i avpn | tr '\n' ' ')none else"
+          ! ls ~/Library/Logs/DiagnosticReports | grep -i avpn
           grep -q 'www.vpngate.net [0-9]\{5,\}' dist/list.log
       - uses: actions/upload-artifact@v5
         with: { name: iphone, path: dist/AVPN.ipa, if-no-files-found: error }
@@ -93,7 +95,7 @@ jobs:
   # Pictures of the last build, kept on a branch of their own.
   screens:
     needs: [mac, iphone]
-    if: always() && github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: always() && !contains(needs.*.result, 'cancelled')
     runs-on: ubuntu-latest
     permissions: { contents: write }
     steps:
