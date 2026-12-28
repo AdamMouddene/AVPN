@@ -76,11 +76,12 @@ jobs:
             sleep 25; xcrun simctl io $id screenshot dist/$1.png; kill $p || true
             echo "::notice title=iPhone $1::$(tr -d '\r' < dist/$1.log | tail -n 12 | tr '\n' '|')"
           }
+          xcrun simctl launch $id app.avpn.phone; sleep 40 # the first start after boot is slow
           shot home "document.getElementById('title').textContent"
           shot list "document.getElementById('where').click();document.querySelectorAll('#seg button')[1].click();document.querySelectorAll('.loc').length"
           shot guide "document.getElementById('power').click();document.querySelectorAll('#setup .btn').length"
           shot share "document.querySelectorAll('#seg button')[1].click();document.querySelector('.loc').click();document.getElementById('power').click();setTimeout(()=>document.querySelector('a[href^=\"/api/profile\"]').click(),800);1"
-          grep -q 'www.vpngate.net [0-9]\{5,\}' dist/home.log
+          grep -q 'www.vpngate.net [0-9]\{5,\}' dist/list.log
       - uses: actions/upload-artifact@v5
         with: { name: iphone, path: dist/AVPN.ipa, if-no-files-found: error }
       - uses: actions/upload-artifact@v5
