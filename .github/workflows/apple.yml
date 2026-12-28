@@ -1,0 +1,102 @@
+name: Mac and iPhone
+# Started by hand (Actions > Mac and iPhone > Run workflow). GitHub's Macs are
+# often all taken; the run then fails and can simply be started again later.
+on:
+  workflow_dispatch:
+permissions: { contents: read }
+jobs:
+  mac:
+    runs-on: macos-15-intel # the newer Macs are often all taken; the app is built for both kinds
+    defaults: { run: { working-directory: desktop } }
+    steps:
+      - uses: actions/checkout@v5
+      - run: rustup update stable --no-self-update && rustup target add aarch64-apple-darwin x86_64-apple-darwin
+      - run: cargo test --release --locked
+      - name: Build the installer
+        run: |
+          export RUSTFLAGS="--remap-path-prefix=$HOME=~"
+          npx --yes @tauri-apps/cli@2 build --target universal-apple-darwin
+          mkdir -p ../dist && cp target/universal-apple-darwin/release/bundle/dmg/*.dmg ../dist/AVPN-Mac.dmg
+      - name: Connect for real, then crash and check the settings come back
+        run: |
+          hdiutil attach ../dist/AVPN-Mac.dmg -mountpoint /tmp/dmg -nobrowse -quiet
+          cp -R /tmp/dmg/AVPN.app /tmp/ && hdiutil detach /tmp/dmg -quiet
+          bin=/tmp/AVPN.app/Contents/MacOS/avpn
+          codesign --verify --deep /tmp/AVPN.app && lipo -archs $bin
+          scutil --proxy > /tmp/before
+          AVPN_OUT=/tmp/r.json $bin --selftest browser-FR; echo "::notice title=Mac France::$(cat /tmp/r.json)"
+          grep -q '"during":"on"' /tmp/r.json
+          diff /tmp/before <(scutil --proxy) && echo "settings restored"
+          AVPN_UP=/tmp/up AVPN_HOLD=60 $bin --selftest browser-DE & pid=$!
+          for i in $(seq 60); do [ -f /tmp/up ] && break; sleep 1; done
+          scutil --proxy | grep HTTPSPort
+          kill -9 $pid; sleep 6
+          diff /tmp/before <(scutil --proxy) && echo "settings restored after a crash"
+          test ! -e ~/Library/LaunchAgents/app.avpn.restore.plist
+      - name: Open the window
+        run: |
+          open /tmp/AVPN.app; sleep 12; pgrep -x avpn; screencapture -x ../dist/mac.png || true
+      - uses: actions/upload-artifact@v5
+        with: { name: mac, path: dist/AVPN-Mac.dmg, if-no-files-found: error }
+      - uses: actions/upload-artifact@v5
+        with: { name: screens-mac, path: dist/mac.png }
+  iphone:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: bash ios/build.sh
+      - name: Run it in the simulator
+        run: |
+          bash ios/build.sh simulator
+          id=$(xcrun simctl list devices available -j | python3 -c "import json,sys;print([d['udid'] for k,v in json.load(sys.stdin)['devices'].items() if 'iOS' in k for d in v if d['name'].startswith('iPhone')][-1])")
+          xcrun simctl bootstatus $id -b
+          xcrun simctl install $id dist/sim/AVPN.app
+          shot() { # name, script run in the page
+            xcrun simctl terminate $id app.avpn.phone 2>/dev/null || true; sleep 3
+            SIMCTL_CHILD_AVPN_JS="$2" xcrun simctl launch --console-pty $id app.avpn.phone > dist/$1.log 2>&1 & p=$!
+            sleep 32; alive=$(xcrun simctl spawn $id launchctl list | grep -c app.avpn.phone || true); xcrun simctl io $id screenshot dist/$1.png; kill $p || true; sleep 2
+            echo "alive: $alive" >> dist/$1.log
+            echo "::notice title=iPhone $1::$(tr -d '\r' < dist/$1.log | tail -n 12 | tr '\n' '|')"
+          }
+          xcrun simctl launch $id app.avpn.phone; sleep 40 # the first start after boot is slow
+          shot home "document.getElementById('title').textContent"
+          shot list "document.getElementById('where').click();document.querySelectorAll('#seg button')[1].click();document.querySelectorAll('.loc').length"
+          shot guide "document.getElementById('power').click();document.querySelectorAll('#setup .btn').length"
+          shot share "document.querySelectorAll('#seg button')[1].click();let t=setInterval(()=>{let l=document.querySelector('.loc');if(!l)return;clearInterval(t);l.click();document.getElementById('power').click();setTimeout(()=>document.querySelector('a[href^=\"/api/profile\"]').click(),800)},500);1"
+          shot home2 "document.getElementById('title').textContent"
+          echo "::notice title=iPhone crashes::$(ls ~/Library/Logs/DiagnosticReports | grep -i avpn | tr '\n' ' ')none else"
+          ! ls ~/Library/Logs/DiagnosticReports | grep -i avpn
+          grep -q 'www.vpngate.net [0-9]\{5,\}' dist/list.log
+      - uses: actions/upload-artifact@v5
+        with: { name: iphone, path: dist/AVPN.ipa, if-no-files-found: error }
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with: { name: screens-iphone, path: dist/*.png }
+  # Pictures of the last build, kept on a branch of their own.
+  screens:
+    needs: [mac, iphone]
+    if: always() && !contains(needs.*.result, 'cancelled')
+    runs-on: ubuntu-latest
+    permissions: { contents: write }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v5
+        with: { path: shots, pattern: 'screens-*', merge-multiple: true }
+      - run: |
+          cd shots && ls -la && git init -q -b screens . && git add . 
+          git -c user.name=github-actions -c user.email=41898282+github-actions[bot]@users.noreply.github.com commit -qm "Pictures of the last build"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" screens
+  publish:
+    needs: [mac, iphone]
+    runs-on: ubuntu-latest
+    permissions: { contents: write }
+    env: { GH_TOKEN: '${{ github.token }}', GH_REPO: '${{ github.repository }}' }
+    steps:
+      - uses: actions/download-artifact@v5
+        with: { path: dist, pattern: '{mac,iphone}', merge-multiple: true }
+      - run: |
+          cd dist && tag=$(gh release view --json tagName --jq .tagName)
+          gh release download "$tag" --pattern AVPN-Setup.exe
+          test -s AVPN-Setup.exe && test -s AVPN-Mac.dmg && test -s AVPN.ipa
+          sha256sum AVPN* > SHA256SUMS.txt && cat SHA256SUMS.txt
+          gh release upload "$tag" AVPN-Mac.dmg AVPN.ipa SHA256SUMS.txt --clobber
